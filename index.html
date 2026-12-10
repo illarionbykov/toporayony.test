@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <meta name="theme-color" content="#17151a">
   <meta name="description" content="Топорайоны — лонгрид об истории улиц и районов Санкт-Петербурга.">
   <title>Топорайоны — узнай историю по карте города</title>
@@ -213,7 +216,7 @@
     display: flex !important;
     align-items: center !important;
     justify-content: flex-end !important;
-    gap: 5.1% !important;
+    gap: 3.2% !important;
     padding-left: 0 !important;
     padding-right: 9.25% !important;
     width: 100% !important;
@@ -14369,16 +14372,16 @@
 
 <g id="citizenka-pdf-copy" aria-label="История района Гражданка" transform="rotate(3.0 610 3192)">
   <rect x="603" y="3192" width="490" height="218" rx="2" fill="#ffffff" />
-  <text x="612" y="3215" fill="#555555" font-family="Arial, Helvetica, sans-serif" font-size="15.5" font-weight="400">
+  <text x="612" y="3215" fill="#555555" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif" font-size="18.67" font-weight="400">
     <tspan x="612" dy="0">Гражданка выросла из нескольких поселений,</tspan>
-    <tspan x="612" dy="19.2">существовавших на севере города. В XIX веке</tspan>
-    <tspan x="612" dy="19.2">здесь появились Русская и Немецкая слободы.</tspan>
-    <tspan x="612" dy="19.2">Последняя была основана немецкими</tspan>
-    <tspan x="612" dy="19.2">переселенцами. В 1960-е годы превратилась</tspan>
-    <tspan x="612" dy="19.2">в жилой район. В современной топонимике</tspan>
-    <tspan x="612" dy="19.2">здесь соседствуют имена учёных и академиков,</tspan>
-    <tspan x="612" dy="19.2">а Гражданский пр. сохраняет память о</tspan>
-    <tspan x="612" dy="19.2">деревенском прошлом.</tspan>
+    <tspan x="612" dy="22.9">существовавших на севере города. В XIX веке</tspan>
+    <tspan x="612" dy="22.9">здесь появились Русская и Немецкая слободы.</tspan>
+    <tspan x="612" dy="22.9">Последняя была основана немецкими</tspan>
+    <tspan x="612" dy="22.9">переселенцами. В 1960-е годы превратилась</tspan>
+    <tspan x="612" dy="22.9">в жилой район. В современной топонимике</tspan>
+    <tspan x="612" dy="22.9">здесь соседствуют имена учёных и академиков,</tspan>
+    <tspan x="612" dy="22.9">а Гражданский пр. сохраняет память о</tspan>
+    <tspan x="612" dy="22.9">деревенском прошлом.</tspan>
   </text>
 </g>
 </svg>
@@ -14466,14 +14469,25 @@
     label: labelElements[key]
   }]));
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const chartDuration = prefersReducedMotion ? 0 : 720;
-  let chartFrame = 0;
-  const currentScales = new Map(preparedRows.map((row) => [row.bar, 1]));
+  const chartDuration = prefersReducedMotion ? 0 : 1000;
+  const chartEasing = 'cubic-bezier(0.42, 0, 0.58, 1)';
+  let chartFinishTimer = 0;
   let originalValuesHidden = false;
-  dynamicCounts.style.transition = 'opacity 150ms ease';
+
+  dynamicCounts.style.transition = 'opacity 180ms ease';
   preparedRows.forEach(({ barElement, oldValueElement }) => {
-    if (barElement) barElement.style.opacity = '1';
-    if (oldValueElement) oldValueElement.style.transition = 'opacity 150ms ease';
+    if (barElement) {
+      // All bars grow from their common left baseline (x=100) using a native
+      // CSS transform transition, which the browser can interpolate smoothly.
+      barElement.removeAttribute('transform');
+      barElement.style.transformBox = 'view-box';
+      barElement.style.transformOrigin = '8.333333% 0%';
+      barElement.style.transition = chartDuration
+        ? `transform ${chartDuration}ms ${chartEasing}`
+        : 'none';
+      barElement.style.transform = 'scaleX(1)';
+    }
+    if (oldValueElement) oldValueElement.style.transition = 'opacity 180ms ease';
   });
 
   function updateButtonVisuals() {
@@ -14508,12 +14522,17 @@
   function applyBarScale(row, scale) {
     const bar = row.barElement;
     if (!bar) return;
-    bar.setAttribute('transform', `translate(100 0) scale(${scale.toFixed(6)} 1) translate(-100 0)`);
-    currentScales.set(row.bar, scale);
+    // CSS transforms are interpolated natively from the current in-flight
+    // value, so rapid filter toggles remain continuous instead of restarting
+    // a JavaScript frame loop from a stale scale.
+    bar.style.transform = `scaleX(${scale.toFixed(6)})`;
   }
 
   function updateChart() {
-    if (chartFrame) cancelAnimationFrame(chartFrame);
+    if (chartFinishTimer) {
+      window.clearTimeout(chartFinishTimer);
+      chartFinishTimer = 0;
+    }
 
     const values = rows.map((row) =>
       (state.roads ? row.road : 0) +
@@ -14528,26 +14547,23 @@
       const width = value === 0 ? minBarWidth : Math.max(minBarWidth, (value / maxValue) * maxBarWidth);
       return width / row.baseWidth;
     });
-    const starts = preparedRows.map((row) => currentScales.get(row.bar) ?? 1);
 
-    // Only the labels cross-fade; the bars remain fully opaque and morph smoothly.
+    // Keep the chart bars fully opaque; only the value labels briefly cross-fade.
     dynamicCounts.style.opacity = '0';
     if (!originalValuesHidden) {
       preparedRows.forEach(({ oldValueElement }) => {
         if (!oldValueElement) return;
         oldValueElement.style.opacity = '0';
-        window.setTimeout(() => oldValueElement.setAttribute('display', 'none'), 170);
+        window.setTimeout(() => oldValueElement.setAttribute('display', 'none'), 190);
       });
       originalValuesHidden = true;
     }
 
-    const startTime = performance.now();
-    const easeInOut = (t) => t < 0.5
-      ? 4 * t * t * t
-      : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    // Set each final transform once; the browser performs the full 1-second
+    // interpolation without per-frame JavaScript updates.
+    preparedRows.forEach((row, index) => applyBarScale(row, targets[index]));
 
-    function finishChart() {
-      preparedRows.forEach((row, index) => applyBarScale(row, targets[index]));
+    const finishChart = () => {
       dynamicCounts.replaceChildren();
       preparedRows.forEach((row, index) => {
         if (row.oldValueElement) row.oldValueElement.setAttribute('display', 'none');
@@ -14555,29 +14571,14 @@
       });
       dynamicCounts.style.opacity = '0';
       requestAnimationFrame(() => { dynamicCounts.style.opacity = '1'; });
-      chartFrame = 0;
-    }
+      chartFinishTimer = 0;
+    };
 
     if (chartDuration === 0) {
       finishChart();
-      return;
+    } else {
+      chartFinishTimer = window.setTimeout(finishChart, chartDuration + 30);
     }
-
-    function animate(now) {
-      const progress = Math.min(1, (now - startTime) / chartDuration);
-      const eased = easeInOut(progress);
-      preparedRows.forEach((row, index) => {
-        const scale = starts[index] + (targets[index] - starts[index]) * eased;
-        applyBarScale(row, scale);
-      });
-      if (progress < 1) {
-        chartFrame = requestAnimationFrame(animate);
-      } else {
-        finishChart();
-      }
-    }
-
-    chartFrame = requestAnimationFrame(animate);
   }
 
   function toggleFilter(key) {
@@ -17439,7 +17440,7 @@
       .card-close { position:absolute; top:9px; right:10px; width:28px; height:28px; border:0; border-radius:50%; background:#f0f0f0; font-size:18px; line-height:1; cursor:pointer; z-index:2; }
       .card-image-wrap { width:100%; aspect-ratio:16/9; overflow:hidden; border-radius:9px; background:#f1f1f1; margin:0 0 12px; }
       .card-image { display:block; width:100%; height:100%; object-fit:cover; }
-      .card-title { margin:0 28px 8px 0; font-size:16px; font-weight:800; line-height:1.25; color:#111; }
+      .card-title { margin:0 42px 8px 0; font-size:16px; font-weight:800; line-height:1.25; color:#111; }
       .card-text { margin:0; font-size:12px; line-height:1.55; color:#444; white-space:pre-wrap; }
       .card-empty-image { display:none; }
       .map-hint { position:absolute; z-index:4; left:50%; bottom:10px; transform:translateX(-50%); padding:6px 10px; border-radius:99px; background:rgba(255,255,255,.85); color:#666; font-size:10px; white-space:nowrap; pointer-events:none; }
